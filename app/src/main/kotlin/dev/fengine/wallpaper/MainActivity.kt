@@ -107,6 +107,11 @@ private fun FengineApp(vm: MainViewModel, openAt: String? = null) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
             openGroupId?.let { vm.addFolder(it, tree) }
         }
+    // Optional local calendar permission for "Next calendar event" under the dynamic clock.
+    val calendarPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            vm.setShowCalendarEvent(granted)
+        }
 
     // Returning from Android's chooser or from elsewhere: Motion may have come back or gone.
     LifecycleResumeEffect(Unit) {
@@ -157,6 +162,23 @@ private fun FengineApp(vm: MainViewModel, openAt: String? = null) {
             onSetPhotoFit = vm::setPhotoFit,
             onSetDynamicColorMode = vm::setDynamicColorMode,
             onSetPinnedColorSeed = vm::setPinnedColorSeed,
+            onSetClockStyle = vm::setClockStyle,
+            onSetClockPlacement = vm::setClockPlacement,
+            onSetSubjectDepth = vm::setSubjectDepth,
+            onSetShowCalendarEvent = { want ->
+                if (!want) vm.setShowCalendarEvent(false)
+                else if (dev.fengine.wallpaper.wallpaper.AmbientFeed.hasCalendarPermission(context))
+                    vm.setShowCalendarEvent(true)
+                else calendarPermission.launch(android.Manifest.permission.READ_CALENDAR)
+            },
+            onSetParallaxStrength = vm::setParallaxStrength,
+            onSetHomeBlur = vm::setHomeBlur,
+            onSetLegibilityScrim = vm::setLegibilityScrim,
+            onSetAtmosphere = vm::setAtmosphere,
+            weatherText =
+                remember(settings.clockStyle) {
+                    dev.fengine.wallpaper.wallpaper.AmbientFeed.currentWeather(context)
+                },
             screenSaverWeek = screenSaverWeek,
             onSetTapToChange = vm::setTapToChange,
             onSetChangeOnTheme = vm::setChangeOnTheme,

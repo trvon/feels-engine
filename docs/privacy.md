@@ -11,6 +11,7 @@ published at https://trvon.github.io/feels-engine/privacy.html.
 |---|---|---|
 | `SET_WALLPAPER` | install | write the wallpaper |
 | `RECEIVE_BOOT_COMPLETED` | install | re-arm time-of-day alarms after a reboot |
+| `READ_CALENDAR` | only if you turn on "Next calendar event" | read the next upcoming event from the phone's local calendar for the dynamic clock overlay; stays on device |
 Every photo arrives through the system photo picker (including the ones a
 description looks through), through Share from another app, or from a folder
 the person picks with the system folder picker. There is no library permission

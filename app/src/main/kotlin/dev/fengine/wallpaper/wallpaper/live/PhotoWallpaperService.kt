@@ -3,6 +3,10 @@ package dev.fengine.wallpaper.wallpaper.live
 import android.animation.ValueAnimator
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -15,6 +19,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.service.wallpaper.WallpaperService
+import android.text.format.DateFormat
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.animation.LinearInterpolator
@@ -22,16 +27,24 @@ import dev.fengine.wallpaper.FengineApp
 import dev.fengine.wallpaper.data.Appearance
 import dev.fengine.wallpaper.data.Backdrop
 import dev.fengine.wallpaper.data.ChangeTriggers
+import dev.fengine.wallpaper.data.ClockPlacement
+import dev.fengine.wallpaper.data.ClockStyle
+import dev.fengine.wallpaper.data.HomeBlur
 import dev.fengine.wallpaper.data.Ledger
 import dev.fengine.wallpaper.data.LedgerStore
+import dev.fengine.wallpaper.data.ParallaxStrength
 import dev.fengine.wallpaper.data.PhotoFit
 import dev.fengine.wallpaper.data.Settings
 import dev.fengine.wallpaper.schedule.Rotation
 import dev.fengine.wallpaper.ui.Palette
+import dev.fengine.wallpaper.wallpaper.AmbientFeed
+import dev.fengine.wallpaper.wallpaper.ClockRenderer
 import dev.fengine.wallpaper.wallpaper.ClockSafe
 import dev.fengine.wallpaper.wallpaper.LostPhotos
+import dev.fengine.wallpaper.wallpaper.OverlayLayout
 import dev.fengine.wallpaper.wallpaper.PhotoColors
 import dev.fengine.wallpaper.wallpaper.PhotoCopies
+import dev.fengine.wallpaper.wallpaper.SubjectCutout
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,10 +142,31 @@ class PhotoWallpaperService : WallpaperService() {
         /** The photo [extractedColors] came from: a resize or fold re-decodes, the colours stay. */
         @Volatile private var colorsFor: String? = null
         @Volatile private var tapToChange = false
-        /**
-         * Faces per held bitmap (render thread only), so a lock screen keeps them below the clock.
-         */
+        @Volatile private var clockStyle = ClockStyle.OFF
+        @Volatile private var clockPlacement = ClockPlacement.AUTO
+        @Volatile private var subjectDepth = false
+        @Volatile private var showCalendarEvent = false
+        @Volatile private var parallaxStrength = ParallaxStrength.STANDARD
+        @Volatile private var homeBlur = HomeBlur.OFF
+        @Volatile private var legibilityScrim = false
+        @Volatile private var atmosphere = false
+        @Volatile private var currentZones: List<OverlayLayout.ZoneScore> = emptyList()
+        @Volatile private var cachedEvent: String? = null
+        @Volatile private var cachedWeather: String? = null
+        private var timeTickRegistered = false
+        private val timeTickReceiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (clockStyle == ClockStyle.OFF || drawsLockOnly()) return
+                    scope.launch(Dispatchers.IO) {
+                        refreshAmbient()
+                        render.post { if (state.visible && current != null) draw() }
+                    }
+                }
+            }
+        /** Faces and optional foreground cutouts per held bitmap (render thread only). */
         private val faces = java.util.IdentityHashMap<Bitmap, ClockSafe.Box?>()
+        private val cutouts = java.util.IdentityHashMap<Bitmap, Bitmap>()
         private var lastTap: ChangeTriggers.Tap? = null
         private val mainHandler = Handler(android.os.Looper.getMainLooper())
         private val ledger by lazy { LedgerStore(applicationContext) }
@@ -171,15 +205,50 @@ class PhotoWallpaperService : WallpaperService() {
                                 settings.dynamicColorMode,
                                 settings.pinnedColorSeed,
                             )
+                        val nextClock = settings.clockStyle
+                        val nextPlace = settings.clockPlacement
+                        val nextDepth = settings.subjectDepth
+                        val nextCal = settings.showCalendarEvent
+                        val nextParallax = settings.parallaxStrength
+                        val nextBlur = settings.homeBlur
+                        val nextScrim = settings.legibilityScrim
+                        val nextAtmo = settings.atmosphere
                         tapToChange = settings.tapToChange
                         render.post {
                             if (nextLockedSeed != lockedColorSeed) {
                                 lockedColorSeed = nextLockedSeed
                                 publishColors()
                             }
-                            if (whole != fitWhole || tinted != backdropTinted) {
-                                fitWhole = whole
-                                backdropTinted = tinted
+                            val decodeChanged =
+                                nextBlur != homeBlur ||
+                                    nextDepth != subjectDepth ||
+                                    nextParallax != parallaxStrength ||
+                                    (nextClock != ClockStyle.OFF && clockStyle == ClockStyle.OFF)
+                            val styleChanged =
+                                whole != fitWhole ||
+                                    tinted != backdropTinted ||
+                                    nextClock != clockStyle ||
+                                    nextPlace != clockPlacement ||
+                                    nextCal != showCalendarEvent ||
+                                    nextScrim != legibilityScrim ||
+                                    nextAtmo != atmosphere ||
+                                    decodeChanged
+                            fitWhole = whole
+                            backdropTinted = tinted
+                            clockStyle = nextClock
+                            clockPlacement = nextPlace
+                            subjectDepth = nextDepth
+                            showCalendarEvent = nextCal
+                            parallaxStrength = nextParallax
+                            homeBlur = nextBlur
+                            legibilityScrim = nextScrim
+                            atmosphere = nextAtmo
+                            mainHandler.post { syncTimeTick(state.visible) }
+                            if (decodeChanged && state.shown != null) {
+                                val shownUri = state.shown
+                                act(state.onPhoto(null))
+                                act(state.onPhoto(shownUri))
+                            } else if (styleChanged) {
                                 act(state.onStyleChanged())
                             }
                             act(state.onPhoto(uri))
@@ -278,6 +347,10 @@ class PhotoWallpaperService : WallpaperService() {
                     }
                 }
             Log.i(TAG, "visible=$v")
+            syncTimeTick(v)
+            if (v && clockStyle != ClockStyle.OFF) {
+                scope.launch(Dispatchers.IO) { refreshAmbient() }
+            }
             render.post {
                 if (v) actShown(state.onVisibility(true))
                 else {
@@ -323,6 +396,7 @@ class PhotoWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             Log.i(TAG, "engine ${System.identityHashCode(this)} destroyed")
+            syncTimeTick(false)
             LiveEngines.destroyed(System.identityHashCode(this))
             watch?.cancel()
             scope.cancel()
@@ -383,14 +457,21 @@ class PhotoWallpaperService : WallpaperService() {
                         }
                     val needColors = uri != colorsFor
                     val needFaces = drawsLock()
+                    val needZones = clockStyle != ClockStyle.OFF && !drawsLockOnly()
                     val inspection =
-                        if (needColors || needFaces)
-                            PhotoColors.inspect(applicationContext, uri, needFaces)
+                        if (needColors || needFaces || needZones)
+                            PhotoColors.inspect(applicationContext, uri, needFaces, needZones)
                         else PhotoColors.Inspection(null, null)
                     val found = inspection.faces
                     val colors = if (needColors) inspection.colors else null
+                    val cutout =
+                        if (subjectDepth && needZones && !shouldBlurHome())
+                            SubjectCutout.extract(bitmap)
+                        else null
+                    if (needZones) refreshAmbient()
                     // A destroyed engine's looper has quit: the post is refused, release here.
                     val posted = render.post {
+                        if (needZones && state.wanted == uri) currentZones = inspection.zones
                         if (colors != null && state.wanted == uri) {
                             extractedColors = colors
                             colorsFor = uri
@@ -402,27 +483,47 @@ class PhotoWallpaperService : WallpaperService() {
                         val decision = state.onDecoded(uri, keepOld)
                         if (decision == LiveEngineState.Decision.NONE && state.shown != uri) {
                             bitmap.recycle()
+                            cutout?.recycle()
                             return@post
                         } // stale
                         fade?.cancel() // ends through finishFade, which releases the old previous
                         faces[bitmap] = found
+                        if (cutout != null) cutouts[bitmap] = cutout
                         slots.onDecoded(bitmap, fade = decision.startFade).forEach(::release)
                         if (!decision.startFade) fadeAlpha = 1f
                         act(decision)
                     }
-                    if (!posted) bitmap.recycle()
+                    if (!posted) {
+                        bitmap.recycle()
+                        cutout?.recycle()
+                    }
                 }
         }
 
         /**
          * Decode at exactly the size the frames need: a 12 MP photo on a 2448x1848 panel becomes a
          * 2803x2116 bitmap (24 MB as a hardware bitmap), not the 49 MB a power-of-two sample size
-         * would leave. The sample size does the cheap part, the target size the rest.
+         * would leave. When Home blur is on, decodes at a reduced size so bilinear scaling yields a
+         * soft, battery-free blur on every API level.
          */
         private fun decode(uri: String, w: Int, h: Int): kotlin.Result<Bitmap> = runCatching {
-            val (tw, th) = LiveFrame.decodeTarget(w, h)
+            val (tw, th) = LiveFrame.decodeTarget(w, h, parallax = parallaxStrength.fraction)
+            val blurDiv =
+                if (shouldBlurHome()) {
+                    when (homeBlur) {
+                        HomeBlur.OFF -> 1
+                        HomeBlur.SOFT -> 6
+                        HomeBlur.STRONG -> 14
+                    }
+                } else 1
             PhotoCopies.decode(applicationContext, uri) { decoder, info, _ ->
-                val (dw, dh) = LiveFrame.decodeSize(info.size.width, info.size.height, tw, th)
+                val (dw, dh) =
+                    LiveFrame.decodeSize(
+                        info.size.width,
+                        info.size.height,
+                        (tw / blurDiv).coerceAtLeast(32),
+                        (th / blurDiv).coerceAtLeast(32),
+                    )
                 decoder.setTargetSize(dw, dh)
                 decoder.allocator =
                     if (canvas.softwareOnly) ImageDecoder.ALLOCATOR_SOFTWARE
@@ -502,6 +603,49 @@ class PhotoWallpaperService : WallpaperService() {
                 c.drawColor(if (fitWhole && backdropTinted) backdropColor else Color.BLACK)
                 previous?.let { if (fadeAlpha < 1f) drawPhoto(c, it, 255) }
                 current?.let { drawPhoto(c, it, (fadeAlpha * 255).toInt()) }
+                val darkMode =
+                    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+                ClockRenderer.drawAtmosphereAndScrim(
+                    c,
+                    state.width,
+                    state.height,
+                    atmosphere = atmosphere,
+                    legibilityScrim = legibilityScrim,
+                    darkMode = darkMode,
+                )
+                if (clockStyle != ClockStyle.OFF && !drawsLockOnly()) {
+                    val zone = OverlayLayout.chooseZone(clockPlacement, currentZones)
+                    val score = currentZones.firstOrNull { it.zone == zone }
+                    val accent = photoColors?.primaryColor?.toArgb()
+                    val overlayColors =
+                        OverlayLayout.colors(
+                            score?.avgLuminance ?: 0.3,
+                            score?.busyness ?: 0.15,
+                            accent,
+                        )
+                    val dx =
+                        OverlayLayout.parallaxShift(state.xOffset, state.width, parallaxStrength)
+                    ClockRenderer.drawClockOverlay(
+                        c,
+                        state.width,
+                        state.height,
+                        clockStyle,
+                        zone,
+                        overlayColors,
+                        eventText = if (showCalendarEvent) cachedEvent else null,
+                        weatherText = cachedWeather,
+                        parallaxDx = dx,
+                        is24Hour = DateFormat.is24HourFormat(applicationContext),
+                    )
+                    if (subjectDepth) {
+                        current?.let { cur ->
+                            cutouts[cur]?.let { cut ->
+                                drawPhoto(c, cut, (fadeAlpha * 255).toInt())
+                            }
+                        }
+                    }
+                }
                 frames++
                 if (fade != null) fadeFrames++
                 else Log.d(TAG, "frame ${frames}: offset=${state.xOffset} zoom=${state.zoom}")
@@ -548,13 +692,41 @@ class PhotoWallpaperService : WallpaperService() {
 
         private fun release(bitmap: Bitmap) {
             faces.remove(bitmap)
+            cutouts.remove(bitmap)?.recycle()
             bitmap.recycle()
+        }
+
+        private fun syncTimeTick(visible: Boolean) {
+            val want = visible && clockStyle != ClockStyle.OFF && !drawsLockOnly()
+            if (want && !timeTickRegistered) {
+                runCatching {
+                    registerReceiver(timeTickReceiver, IntentFilter(Intent.ACTION_TIME_TICK))
+                    timeTickRegistered = true
+                }
+            } else if (!want && timeTickRegistered) {
+                runCatching { unregisterReceiver(timeTickReceiver) }
+                timeTickRegistered = false
+            }
+        }
+
+        private fun refreshAmbient() {
+            cachedEvent =
+                if (showCalendarEvent) AmbientFeed.nextCalendarEvent(applicationContext) else null
+            cachedWeather = AmbientFeed.currentWeather(applicationContext)
         }
 
         /** True when this engine draws a lock screen (Android 14+ says; older: it draws both). */
         private fun drawsLock(): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
                 wallpaperFlags and WallpaperManager.FLAG_LOCK != 0
+
+        /** True when this engine draws ONLY the lock screen (system draws its own clock there). */
+        private fun drawsLockOnly(): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                wallpaperFlags and WallpaperManager.FLAG_LOCK != 0 &&
+                wallpaperFlags and WallpaperManager.FLAG_SYSTEM == 0
+
+        private fun shouldBlurHome(): Boolean = homeBlur != HomeBlur.OFF && !drawsLockOnly()
 
         private fun drawPhoto(canvas: Canvas, bitmap: Bitmap, alpha: Int) {
             if (bitmap.isRecycled) return
@@ -566,6 +738,7 @@ class PhotoWallpaperService : WallpaperService() {
                     state.height,
                     state.xOffset,
                     state.zoom,
+                    parallax = parallaxStrength.fraction,
                     whole = fitWhole,
                     faces = faces[bitmap],
                 )

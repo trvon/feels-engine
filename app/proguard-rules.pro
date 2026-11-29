@@ -20,5 +20,6 @@
 # The actual null: MlKitContext.get(SharedPrefManager.class). ML Kit common's components come from
 # registrars named in the manifest and created by reflection; R8 full mode broke that path.
 -keep class com.google.mlkit.common.** { *; }
+-keep class com.google.mlkit.vision.segmentation.** { *; }
 -keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
 -keep class com.google.firebase.components.** { *; }

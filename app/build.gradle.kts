@@ -120,9 +120,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
-    // On-device only: ML Kit base image labeling (bundled model) and the Gemini Nano Prompt API.
+    // On-device only: ML Kit base image labeling (bundled model), Gemini Nano Prompt API, and
+    // subject segmentation for placing the dynamic clock behind foreground subjects.
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.mlkit.subject.segmentation)
     // genai-prompt beta3/beta4 throw NoSuchMethodError when a download completes or is cancelled
     // with coroutines 1.10.x or older (developers.google.com/ml-kit/known-issues); 1.9.0 resolved
     // transitively before this pin.

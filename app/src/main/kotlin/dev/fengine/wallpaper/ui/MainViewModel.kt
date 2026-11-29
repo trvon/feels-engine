@@ -13,12 +13,16 @@ import com.google.mlkit.genai.common.FeatureStatus
 import dev.fengine.wallpaper.FengineApp
 import dev.fengine.wallpaper.data.Appearance
 import dev.fengine.wallpaper.data.Backdrop
+import dev.fengine.wallpaper.data.ClockPlacement
+import dev.fengine.wallpaper.data.ClockStyle
 import dev.fengine.wallpaper.data.ColorSource
 import dev.fengine.wallpaper.data.DynamicColorMode
 import dev.fengine.wallpaper.data.Group
+import dev.fengine.wallpaper.data.HomeBlur
 import dev.fengine.wallpaper.data.Ledger
 import dev.fengine.wallpaper.data.LedgerStore
 import dev.fengine.wallpaper.data.Mode
+import dev.fengine.wallpaper.data.ParallaxStrength
 import dev.fengine.wallpaper.data.PhotoFit
 import dev.fengine.wallpaper.data.PhotoId
 import dev.fengine.wallpaper.data.PhotoRecovery
@@ -398,6 +402,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPinnedColorSeed(seed: Int) = update {
         it.copy(dynamicColorMode = DynamicColorMode.LOCKED, pinnedColorSeed = seed)
     }
+
+    fun setClockStyle(style: ClockStyle) = update { it.copy(clockStyle = style) }
+
+    fun setClockPlacement(placement: ClockPlacement) = update {
+        it.copy(clockPlacement = placement)
+    }
+
+    fun setSubjectDepth(on: Boolean) = update { it.copy(subjectDepth = on) }
+
+    fun setShowCalendarEvent(on: Boolean) = update { it.copy(showCalendarEvent = on) }
+
+    fun setParallaxStrength(strength: ParallaxStrength) = update {
+        it.copy(parallaxStrength = strength)
+    }
+
+    fun setHomeBlur(blur: HomeBlur) = update { it.copy(homeBlur = blur) }
+
+    fun setLegibilityScrim(on: Boolean) = update { it.copy(legibilityScrim = on) }
+
+    fun setAtmosphere(on: Boolean) = update { it.copy(atmosphere = on) }
 
     /** Screen-saver starts by verdict over the last 7 days, from the local log. */
     val screenSaverWeek = MutableStateFlow<Map<String, Int>>(emptyMap())

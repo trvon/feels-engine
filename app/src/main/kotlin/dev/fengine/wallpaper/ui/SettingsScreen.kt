@@ -50,9 +50,13 @@ import androidx.compose.ui.semantics.stateDescription
 import dev.fengine.wallpaper.data.Appearance
 import dev.fengine.wallpaper.data.Backdrop
 import dev.fengine.wallpaper.data.ChangeTriggers
+import dev.fengine.wallpaper.data.ClockPlacement
+import dev.fengine.wallpaper.data.ClockStyle
 import dev.fengine.wallpaper.data.ColorSource
 import dev.fengine.wallpaper.data.DynamicColorMode
+import dev.fengine.wallpaper.data.HomeBlur
 import dev.fengine.wallpaper.data.Mode
+import dev.fengine.wallpaper.data.ParallaxStrength
 import dev.fengine.wallpaper.data.PhotoFit
 import dev.fengine.wallpaper.data.Settings
 import dev.fengine.wallpaper.data.ThemeMode
@@ -96,6 +100,15 @@ fun SettingsScreen(
     onSetPhotoFit: (PhotoFit) -> Unit = {},
     onSetDynamicColorMode: (DynamicColorMode) -> Unit = {},
     onSetPinnedColorSeed: (Int) -> Unit = {},
+    onSetClockStyle: (ClockStyle) -> Unit = {},
+    onSetClockPlacement: (ClockPlacement) -> Unit = {},
+    onSetSubjectDepth: (Boolean) -> Unit = {},
+    onSetShowCalendarEvent: (Boolean) -> Unit = {},
+    onSetParallaxStrength: (ParallaxStrength) -> Unit = {},
+    onSetHomeBlur: (HomeBlur) -> Unit = {},
+    onSetLegibilityScrim: (Boolean) -> Unit = {},
+    onSetAtmosphere: (Boolean) -> Unit = {},
+    weatherText: String? = null,
     screenSaverWeek: Map<String, Int> = emptyMap(),
     onSetTapToChange: (Boolean) -> Unit = {},
     onSetChangeOnTheme: (Boolean) -> Unit = {},
@@ -256,6 +269,115 @@ fun SettingsScreen(
                 else "System accents stay on your chosen colour while your photos keep changing."
             )
             TextAction("System Wallpaper & style", onOpenWallpaperStyle)
+        }
+
+        PreferenceGroup("Wallpaper canvas") {
+            Text("Dynamic clock", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Space.sm))
+            Segmented(
+                options =
+                    listOf(
+                        ClockStyle.OFF to "Off",
+                        ClockStyle.EDITORIAL to "Editorial",
+                        ClockStyle.CLEAN to "Clean",
+                        ClockStyle.STACKED to "Stacked",
+                    ),
+                selected = settings.clockStyle,
+                onSelect = onSetClockStyle,
+            )
+            Spacer(Modifier.height(Space.sm))
+            Caption(
+                if (settings.clockStyle == ClockStyle.OFF)
+                    "Draws a live clock, date and ambient info on Motion (Home) and the screen saver, updating once a minute while visible."
+                else
+                    "Draws on Motion (Home) and the screen saver; the lock screen keeps Android's own clock."
+            )
+            if (settings.clockStyle != ClockStyle.OFF) {
+                Spacer(Modifier.height(Space.md))
+                Text("Clock placement", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(Space.sm))
+                Segmented(
+                    options =
+                        listOf(
+                            ClockPlacement.AUTO to "Auto",
+                            ClockPlacement.TOP to "Top",
+                            ClockPlacement.CENTER to "Center",
+                            ClockPlacement.BOTTOM to "Bottom",
+                        ),
+                    selected = settings.clockPlacement,
+                    onSelect = onSetClockPlacement,
+                )
+                Spacer(Modifier.height(Space.xs))
+                Caption(
+                    if (settings.clockPlacement == ClockPlacement.AUTO)
+                        "Picks the calmest face-free band on each photo automatically."
+                    else "Keeps the clock anchored in one band."
+                )
+                Spacer(Modifier.height(Space.sm))
+                SwitchRow(
+                    "Subject depth",
+                    settings.subjectDepth,
+                    onSetSubjectDepth,
+                    enabled = moving && settings.homeBlur == HomeBlur.OFF,
+                    note =
+                        when {
+                            !moving -> "Needs Motion"
+                            settings.homeBlur != HomeBlur.OFF -> "Off while Home blur is on"
+                            else -> null
+                        },
+                )
+                Caption("Places the clock behind people and foreground subjects on this phone.")
+                SwitchRow(
+                    "Next calendar event",
+                    settings.showCalendarEvent,
+                    onSetShowCalendarEvent,
+                )
+                Caption(
+                    "Reads your phone's local calendar only (no network) to show the next upcoming event under the clock."
+                )
+                Spacer(Modifier.height(Space.sm))
+                Caption(
+                    if (weatherText != null) "Local weather feed: $weatherText"
+                    else
+                        "Offline weather hook: automations (Tasker, MacroDroid) can broadcast dev.fengine.wallpaper.UPDATE_WEATHER with temp and condition extras."
+                )
+            }
+            Spacer(Modifier.height(Space.lg))
+            Text("Parallax depth", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Space.sm))
+            Segmented(
+                options =
+                    listOf(
+                        ParallaxStrength.OFF to "Off",
+                        ParallaxStrength.SUBTLE to "Subtle",
+                        ParallaxStrength.STANDARD to "Normal",
+                        ParallaxStrength.EXPRESSIVE to "Wide",
+                    ),
+                selected = settings.parallaxStrength,
+                onSelect = onSetParallaxStrength,
+            )
+            Spacer(Modifier.height(Space.md))
+            Text("Home screen blur", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Space.sm))
+            Segmented(
+                options =
+                    listOf(
+                        HomeBlur.OFF to "Sharp",
+                        HomeBlur.SOFT to "Soft",
+                        HomeBlur.STRONG to "Strong",
+                    ),
+                selected = settings.homeBlur,
+                onSelect = onSetHomeBlur,
+            )
+            Spacer(Modifier.height(Space.xs))
+            Caption("Softens the home screen behind app icons while keeping the lock screen sharp.")
+            Spacer(Modifier.height(Space.sm))
+            SwitchRow("Legibility scrim", settings.legibilityScrim, onSetLegibilityScrim)
+            Caption("Adds gentle top and bottom shading so icons and clock always read clearly.")
+            SwitchRow("Time-of-day atmosphere", settings.atmosphere, onSetAtmosphere)
+            Caption(
+                "Adds warm morning and golden-hour tones and dims gently at night, computed locally from the clock."
+            )
         }
 
         PreferenceGroup("Shortcuts & widgets") {

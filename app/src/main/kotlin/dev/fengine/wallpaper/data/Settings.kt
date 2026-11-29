@@ -51,6 +51,21 @@ data class Settings(
     val dynamicColorMode: DynamicColorMode = DynamicColorMode.AUTO,
     /** Locked Material You seed colour (ARGB), used when [dynamicColorMode] is LOCKED. */
     val pinnedColorSeed: Int? = null,
+    /** Dynamic clock & ambient overlay on Motion (Home) and the Screen saver. */
+    val clockStyle: ClockStyle = ClockStyle.OFF,
+    val clockPlacement: ClockPlacement = ClockPlacement.AUTO,
+    /** Place the dynamic clock behind foreground subjects via on-device ML Kit segmentation. */
+    val subjectDepth: Boolean = false,
+    /** Show the next local calendar event under the dynamic clock (opt-in READ_CALENDAR). */
+    val showCalendarEvent: Boolean = false,
+    /** Horizontal parallax overscan on Motion launcher swipes. */
+    val parallaxStrength: ParallaxStrength = ParallaxStrength.STANDARD,
+    /** Soft blur on Home screen only while keeping the Lock screen sharp. */
+    val homeBlur: HomeBlur = HomeBlur.OFF,
+    /** Subtle top/bottom legibility gradient behind icons and clock. */
+    val legibilityScrim: Boolean = false,
+    /** Local time-of-day warmth and night dimming (no network). */
+    val atmosphere: Boolean = false,
     /** The live engine was drawing a screen when last checked (MotionWatch). */
     val motionOn: Boolean = false,
     /** When Motion stopped without the owner choosing Still; 0 for no notice. */

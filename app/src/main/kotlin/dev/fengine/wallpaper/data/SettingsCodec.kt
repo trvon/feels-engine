@@ -27,6 +27,14 @@ object SettingsCodec {
         val photoFit = stringPreferencesKey("photo_fit")
         val dynamicColorMode = stringPreferencesKey("dynamic_color_mode")
         val pinnedColorSeed = intPreferencesKey("pinned_color_seed")
+        val clockStyle = stringPreferencesKey("clock_style")
+        val clockPlacement = stringPreferencesKey("clock_placement")
+        val subjectDepth = booleanPreferencesKey("subject_depth")
+        val showCalendarEvent = booleanPreferencesKey("show_calendar_event")
+        val parallaxStrength = stringPreferencesKey("parallax_strength")
+        val homeBlur = stringPreferencesKey("home_blur")
+        val legibilityScrim = booleanPreferencesKey("legibility_scrim")
+        val atmosphere = booleanPreferencesKey("atmosphere")
         val enabled = booleanPreferencesKey("enabled")
         val lastResult = stringPreferencesKey("last_result")
         val lastRotationAt = longPreferencesKey("last_rotation_at")
@@ -61,6 +69,14 @@ object SettingsCodec {
         prefs[Keys.dynamicColorMode] = next.dynamicColorMode.name
         next.pinnedColorSeed?.let { prefs[Keys.pinnedColorSeed] = it }
             ?: prefs.remove(Keys.pinnedColorSeed)
+        prefs[Keys.clockStyle] = next.clockStyle.name
+        prefs[Keys.clockPlacement] = next.clockPlacement.name
+        prefs[Keys.subjectDepth] = next.subjectDepth
+        prefs[Keys.showCalendarEvent] = next.showCalendarEvent
+        prefs[Keys.parallaxStrength] = next.parallaxStrength.name
+        prefs[Keys.homeBlur] = next.homeBlur.name
+        prefs[Keys.legibilityScrim] = next.legibilityScrim
+        prefs[Keys.atmosphere] = next.atmosphere
         prefs[Keys.enabled] = next.enabled
         prefs[Keys.lastResult] = next.lastResult
         prefs[Keys.lastRotationAt] = next.lastRotationAt
@@ -117,6 +133,14 @@ object SettingsCodec {
             photoFit = enumOr(prefs[Keys.photoFit], defaults.photoFit),
             dynamicColorMode = enumOr(prefs[Keys.dynamicColorMode], defaults.dynamicColorMode),
             pinnedColorSeed = prefs[Keys.pinnedColorSeed],
+            clockStyle = enumOr(prefs[Keys.clockStyle], defaults.clockStyle),
+            clockPlacement = enumOr(prefs[Keys.clockPlacement], defaults.clockPlacement),
+            subjectDepth = prefs[Keys.subjectDepth] ?: defaults.subjectDepth,
+            showCalendarEvent = prefs[Keys.showCalendarEvent] ?: defaults.showCalendarEvent,
+            parallaxStrength = enumOr(prefs[Keys.parallaxStrength], defaults.parallaxStrength),
+            homeBlur = enumOr(prefs[Keys.homeBlur], defaults.homeBlur),
+            legibilityScrim = prefs[Keys.legibilityScrim] ?: defaults.legibilityScrim,
+            atmosphere = prefs[Keys.atmosphere] ?: defaults.atmosphere,
             // Missing on installs from before the setting: a new install gets the default; one that
             // already had groups played on any charger and keeps doing so.
             dreamWirelessOnly =

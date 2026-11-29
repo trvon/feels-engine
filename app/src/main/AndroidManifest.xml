@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <!-- Re-arm time-of-day alarms after reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Optional, runtime-requested only if the user turns on "Next calendar event" under the
+         dynamic clock. Reads local CalendarContract on the phone only; zero network. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Photos come only through the system photo picker with persisted grants: no photo permission.
          A description looks through the photos handed over the same way (Play photo policy, 2026-10-15). -->
 
@@ -69,6 +72,16 @@
         <receiver
             android:name=".schedule.TimeOfDayAlarmReceiver"
             android:exported="false" />
+
+        <!-- Offline weather hook: Tasker/MacroDroid or a local automation can push temperature and
+             condition text without Feels Engine ever needing network or location permissions. -->
+        <receiver
+            android:name=".wallpaper.WeatherReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.fengine.wallpaper.UPDATE_WEATHER" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".schedule.BootReceiver"

@@ -2,21 +2,28 @@ package dev.fengine.wallpaper.screensaver
 
 import android.animation.ValueAnimator
 import android.app.UiModeManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.os.BatteryManager
 import android.service.dreams.DreamService
+import android.text.format.DateFormat
 import android.util.Log
+import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.net.toUri
 import dev.fengine.wallpaper.FengineApp
 import dev.fengine.wallpaper.data.Backdrop
+import dev.fengine.wallpaper.data.ClockPlacement
+import dev.fengine.wallpaper.data.ClockStyle
 import dev.fengine.wallpaper.data.Ledger
 import dev.fengine.wallpaper.data.LedgerStore
 import dev.fengine.wallpaper.data.PhotoFit
@@ -24,7 +31,10 @@ import dev.fengine.wallpaper.data.Screen
 import dev.fengine.wallpaper.data.Screens
 import dev.fengine.wallpaper.smart.Images
 import dev.fengine.wallpaper.ui.Palette
+import dev.fengine.wallpaper.wallpaper.AmbientFeed
+import dev.fengine.wallpaper.wallpaper.ClockRenderer
 import dev.fengine.wallpaper.wallpaper.LostPhotos
+import dev.fengine.wallpaper.wallpaper.OverlayLayout
 import dev.fengine.wallpaper.wallpaper.PhotoColors
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -60,7 +70,15 @@ class GroupDreamService : DreamService() {
     private var player: Job? = null
     private lateinit var front: ImageView
     private lateinit var back: ImageView
+    private lateinit var overlay: DreamOverlayView
     private var drift: ValueAnimator? = null
+    private var tickRegistered = false
+    private val timeTickReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (::overlay.isInitialized) overlay.invalidate()
+            }
+        }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -74,6 +92,7 @@ class GroupDreamService : DreamService() {
                 scaleType = ImageView.ScaleType.MATRIX
                 alpha = 0f
             }
+        overlay = DreamOverlayView(this)
         root.addView(
             front,
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -84,15 +103,30 @@ class GroupDreamService : DreamService() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
         )
+        root.addView(
+            overlay,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        )
         setContentView(root)
     }
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()
+        if (!tickRegistered) {
+            runCatching {
+                registerReceiver(timeTickReceiver, IntentFilter(Intent.ACTION_TIME_TICK))
+                tickRegistered = true
+            }
+        }
         player = scope.launch { play() }
     }
 
     override fun onDreamingStopped() {
+        if (tickRegistered) {
+            runCatching { unregisterReceiver(timeTickReceiver) }
+            tickRegistered = false
+        }
         player?.cancel()
         player = null
         drift?.cancel()
@@ -193,11 +227,41 @@ class GroupDreamService : DreamService() {
             }
             failedInARow = 0
             val whole = settings.photoFit == PhotoFit.WHOLE
+            val needZones = settings.clockStyle != ClockStyle.OFF
+            val inspection =
+                if ((whole && settings.backdrop == Backdrop.PHOTO) || needZones) {
+                    withContext(Dispatchers.IO) {
+                        PhotoColors.inspect(
+                            this@GroupDreamService,
+                            uri,
+                            needFaces = false,
+                            needZones = needZones,
+                        )
+                    }
+                } else null
             val backdrop =
                 if (whole && settings.backdrop == Backdrop.PHOTO) {
-                    withContext(Dispatchers.IO) { PhotoColors.of(this@GroupDreamService, uri) }
-                        ?.let { Palette.backdrop(it.primaryColor.toArgb()) } ?: Color.BLACK
+                    inspection?.colors?.let { Palette.backdrop(it.primaryColor.toArgb()) }
+                        ?: Color.BLACK
                 } else Color.BLACK
+            val eventText =
+                if (needZones && settings.showCalendarEvent) {
+                    withContext(Dispatchers.IO) {
+                        AmbientFeed.nextCalendarEvent(this@GroupDreamService)
+                    }
+                } else null
+            val weatherText =
+                if (needZones) AmbientFeed.currentWeather(this@GroupDreamService) else null
+            overlay.update(
+                style = settings.clockStyle,
+                placement = settings.clockPlacement,
+                zones = inspection?.zones.orEmpty(),
+                accentArgb = inspection?.colors?.primaryColor?.toArgb(),
+                eventText = eventText,
+                weatherText = weatherText,
+                atmosphere = settings.atmosphere,
+                legibilityScrim = settings.legibilityScrim,
+            )
             show(bitmap, whole, backdrop)
             delay(DreamPlan.PHOTO_MS)
         }
@@ -287,5 +351,73 @@ class GroupDreamService : DreamService() {
 
         /** Last vetoed start in this process (elapsedRealtime), to spot a restarting phone. */
         @Volatile private var lastVetoAt: Long? = null
+    }
+
+    private class DreamOverlayView(context: Context) : View(context) {
+        private var style: ClockStyle = ClockStyle.OFF
+        private var placement: ClockPlacement = ClockPlacement.AUTO
+        private var zones: List<OverlayLayout.ZoneScore> = emptyList()
+        private var accentArgb: Int? = null
+        private var eventText: String? = null
+        private var weatherText: String? = null
+        private var atmosphere: Boolean = false
+        private var legibilityScrim: Boolean = false
+
+        fun update(
+            style: ClockStyle,
+            placement: ClockPlacement,
+            zones: List<OverlayLayout.ZoneScore>,
+            accentArgb: Int?,
+            eventText: String?,
+            weatherText: String?,
+            atmosphere: Boolean,
+            legibilityScrim: Boolean,
+        ) {
+            this.style = style
+            this.placement = placement
+            this.zones = zones
+            this.accentArgb = accentArgb
+            this.eventText = eventText
+            this.weatherText = weatherText
+            this.atmosphere = atmosphere
+            this.legibilityScrim = legibilityScrim
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val darkMode =
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            ClockRenderer.drawAtmosphereAndScrim(
+                canvas,
+                width,
+                height,
+                atmosphere = atmosphere,
+                legibilityScrim = legibilityScrim,
+                darkMode = darkMode,
+            )
+            if (style == ClockStyle.OFF) return
+            val zone = OverlayLayout.chooseZone(placement, zones)
+            val score = zones.firstOrNull { it.zone == zone }
+            val colors =
+                OverlayLayout.colors(
+                    score?.avgLuminance ?: 0.3,
+                    score?.busyness ?: 0.15,
+                    accentArgb,
+                )
+            ClockRenderer.drawClockOverlay(
+                canvas,
+                width,
+                height,
+                style,
+                zone,
+                colors,
+                eventText = eventText,
+                weatherText = weatherText,
+                parallaxDx = 0f,
+                is24Hour = DateFormat.is24HourFormat(context),
+            )
+        }
     }
 }
