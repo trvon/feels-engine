@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0](https://github.com/trvon/feels-engine/compare/v0.10.0...v0.11.0) (2026-12-27)
+
+
+### Features
+
+* **canvas:** add dynamic clock styles (Editorial, Clean, Stacked), face-aware quiet-zone placement, optional on-device subject depth, Home-only blur, legibility scrim, local time-of-day atmosphere, and opt-in offline calendar/weather ambient info ([75f0a04](https://github.com/trvon/feels-engine/commit/75f0a04302f62376d4643d314c22190d76a659da))
+* **ui:** responsive 12/20/24 dp page margins, single-priority Home notice keeping Groups above the fold, thumbnail LRU cache, compact choice controls, and progressive disclosure ([9a6fd27](https://github.com/trvon/feels-engine/commit/9a6fd27))
+
+
+### Performance Improvements
+
+* **startup:** bundle Baseline Profile with `androidx.profileinstaller` for faster cold starts and smoother first frames ([6071a2e](https://github.com/trvon/feels-engine/commit/6071a2e))
+
+
+### Fixes
+
+* **canvas:** cache per-frame clock/scrim draw objects, cap subject cutout inputs at 1024 px, gate weather broadcasts off by default, honor OS reduced-motion, and fix `MainViewModel` startup init race ([7149bc9](https://github.com/trvon/feels-engine/commit/7149bc9))
+
 ## [0.10.0](https://github.com/trvon/feels-engine/compare/v0.9.1...v0.10.0) (2026-11-27)
 
 
