@@ -74,10 +74,13 @@
             android:exported="false" />
 
         <!-- Offline weather hook: Tasker/MacroDroid or a local automation can push temperature and
-             condition text without Feels Engine ever needing network or location permissions. -->
+             condition text without Feels Engine ever needing network or location permissions.
+             Exported so third-party local automation apps can broadcast UPDATE_WEATHER; gated off
+             by default in AmbientFeed.isWeatherBroadcastEnabled until the user explicitly opts in. -->
         <receiver
             android:name=".wallpaper.WeatherReceiver"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="dev.fengine.wallpaper.UPDATE_WEATHER" />
             </intent-filter>

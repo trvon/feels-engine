@@ -326,10 +326,12 @@ class PhotoWallpaperService : WallpaperService() {
             xPx: Int,
             yPx: Int,
         ) {
+            if (isReducedMotion()) return
             render.post { act(state.onOffset(xOff)) }
         }
 
         override fun onZoomChanged(z: Float) {
+            if (isReducedMotion()) return
             render.post { act(state.onZoom(z)) }
         }
 
@@ -533,6 +535,12 @@ class PhotoWallpaperService : WallpaperService() {
             .onFailure { Log.w(TAG, "decode failed: ${it.javaClass.simpleName}") }
 
         private fun startFade() {
+            if (isReducedMotion()) {
+                fadeAlpha = 1f
+                finishFade()
+                act(state.onFadeFrame(1f))
+                return
+            }
             fadeAlpha = 0f
             fadeFrames = 0
             fadeStart = android.os.SystemClock.elapsedRealtime()
@@ -625,7 +633,13 @@ class PhotoWallpaperService : WallpaperService() {
                             accent,
                         )
                     val dx =
-                        OverlayLayout.parallaxShift(state.xOffset, state.width, parallaxStrength)
+                        if (isReducedMotion()) 0f
+                        else
+                            OverlayLayout.parallaxShift(
+                                state.xOffset,
+                                state.width,
+                                parallaxStrength,
+                            )
                     ClockRenderer.drawClockOverlay(
                         c,
                         state.width,
@@ -728,17 +742,27 @@ class PhotoWallpaperService : WallpaperService() {
 
         private fun shouldBlurHome(): Boolean = homeBlur != HomeBlur.OFF && !drawsLockOnly()
 
+        private fun isReducedMotion(): Boolean = runCatching {
+            android.provider.Settings.Global.getFloat(
+                contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }
+            .getOrDefault(false)
+
         private fun drawPhoto(canvas: Canvas, bitmap: Bitmap, alpha: Int) {
             if (bitmap.isRecycled) return
+            val reduced = isReducedMotion()
             val f =
                 LiveFrame.frame(
                     bitmap.width,
                     bitmap.height,
                     state.width,
                     state.height,
-                    state.xOffset,
-                    state.zoom,
-                    parallax = parallaxStrength.fraction,
+                    if (reduced) 0.5f else state.xOffset,
+                    if (reduced) 0f else state.zoom,
+                    parallax = if (reduced) 0f else parallaxStrength.fraction,
                     whole = fitWhole,
                     faces = faces[bitmap],
                 )

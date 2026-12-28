@@ -12,6 +12,7 @@ published at https://trvon.github.io/feels-engine/privacy.html.
 | `SET_WALLPAPER` | install | write the wallpaper |
 | `RECEIVE_BOOT_COMPLETED` | install | re-arm time-of-day alarms after a reboot |
 | `READ_CALENDAR` | only if you turn on "Next calendar event" | read the next upcoming event from the phone's local calendar for the dynamic clock overlay; stays on device |
+
 Every photo arrives through the system photo picker (including the ones a
 description looks through), through Share from another app, or from a folder
 the person picks with the system folder picker. There is no library permission
@@ -39,8 +40,13 @@ single persisted grant; the app lists only that folder and its subfolders, and
 Group names, descriptions, photo URIs, the schedule and the screen saver
 choice live in the DataStore file `settings`. ML Kit labels per photo and
 Gemini Nano yes/no verdicts per description live in `photo_index.db`. Both
-sit in the app's private storage and go away with the app. No photo is
-copied; the app reads from the URI each time it needs pixels.
+sit in the app's private storage and go away with the app. By default, picked
+and folder photos are read from their URIs rather than copied. The app stores
+screen-sized copies in its private storage in two cases: when you share photos
+from another app (because share access ends when sharing finishes), or when you
+turn on local copies under `Settings > Photos` so picked photos survive Google
+Photos' "Free up space". Those copies stay on the phone, cannot be read by
+other apps, and are deleted when you remove the photo or uninstall the app.
 
 ## On-device models
 

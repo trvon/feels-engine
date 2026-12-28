@@ -64,21 +64,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = (app as FengineApp).settings
     private val scheduler = RotationScheduler(app)
 
-    init {
-        // A force stop (or an OEM cleaner) cancels every alarm; opening the app arms them again.
-        viewModelScope.launch {
-            runCatching {
-                val s = store.read()
-                scheduler.sync(s)
-                dev.fengine.wallpaper.shortcuts.NextPhotoWidget.publishPreview(
-                    app,
-                    s.homeGroup?.name,
-                )
-            }
-        }
-        checkPhotos()
-    }
-
     /** Picked photos no group refers to any more (see [PhotoRecovery]); Home offers them back. */
     val orphanPhotos = MutableStateFlow<List<String>>(emptyList())
 
@@ -801,5 +786,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .contentResolver
                 .releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+    }
+
+    init {
+        // Keep init after all MutableStateFlow properties so Dispatchers.IO coroutines in
+        // checkPhotos() never race uninitialized StateFlow fields.
+        // A force stop (or an OEM cleaner) cancels every alarm; opening the app arms them again.
+        viewModelScope.launch {
+            runCatching {
+                val s = store.read()
+                scheduler.sync(s)
+                dev.fengine.wallpaper.shortcuts.NextPhotoWidget.publishPreview(
+                    app,
+                    s.homeGroup?.name,
+                )
+            }
+        }
+        checkPhotos()
     }
 }

@@ -267,41 +267,69 @@ class GroupDreamService : DreamService() {
         }
     }
 
+    private fun isReducedMotion(): Boolean = runCatching {
+        android.provider.Settings.Global.getFloat(
+            contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+        .getOrDefault(false)
+
     /** Fade [bitmap] in over the current photo and start its drift; the old bitmap is released. */
     private fun show(bitmap: Bitmap, whole: Boolean = false, backdrop: Int = Color.BLACK) {
         val old = front.drawable
         back.setImageBitmap(bitmap)
         // An opaque backdrop on the incoming view, so its fade covers the old photo's borders too.
         back.setBackgroundColor(if (whole) backdrop else Color.TRANSPARENT)
-        startDrift(back, bitmap, whole)
-        back
-            .animate()
-            .alpha(1f)
-            .setDuration(DreamPlan.FADE_MS)
-            .withEndAction {
-                // Swap roles: what was back is now front; the previous front becomes the empty
-                // back.
-                val f = front
-                front = back
-                back = f
-                back.alpha = 0f
-                back.setImageDrawable(null)
-                (old as? android.graphics.drawable.BitmapDrawable)?.bitmap?.recycle()
-            }
-            .start()
+        val reduced = isReducedMotion()
+        startDrift(back, bitmap, whole, reduced)
+        val finishSwap: () -> Unit = {
+            // Swap roles: what was back is now front; the previous front becomes the empty
+            // back.
+            val f = front
+            front = back
+            back = f
+            back.alpha = 0f
+            back.setImageDrawable(null)
+            (old as? android.graphics.drawable.BitmapDrawable)?.bitmap?.recycle()
+        }
+        if (reduced) {
+            back.animate().cancel()
+            back.alpha = 1f
+            finishSwap()
+        } else {
+            back
+                .animate()
+                .alpha(1f)
+                .setDuration(DreamPlan.FADE_MS)
+                .withEndAction(finishSwap)
+                .start()
+        }
     }
 
     private var still: android.view.View.OnLayoutChangeListener? = null
     private var stillView: ImageView? = null
 
-    private fun startDrift(view: ImageView, bitmap: Bitmap, whole: Boolean = false) {
+    private fun startDrift(
+        view: ImageView,
+        bitmap: Bitmap,
+        whole: Boolean = false,
+        reducedMotion: Boolean = false,
+    ) {
         drift?.cancel()
         drift = null
         still?.let { stillView?.removeOnLayoutChangeListener(it) }
         still = null
         val rnd = Random(System.nanoTime())
-        val from = KenBurns.Focal(0.3f + rnd.nextFloat() * 0.4f, 0.3f + rnd.nextFloat() * 0.4f)
-        val to = KenBurns.Focal(0.3f + rnd.nextFloat() * 0.4f, 0.3f + rnd.nextFloat() * 0.4f)
+        val from =
+            if (reducedMotion) KenBurns.Focal(0.5f, 0.5f)
+            else KenBurns.Focal(0.3f + rnd.nextFloat() * 0.4f, 0.3f + rnd.nextFloat() * 0.4f)
+        val to =
+            if (reducedMotion) KenBurns.Focal(0.5f, 0.5f)
+            else KenBurns.Focal(0.3f + rnd.nextFloat() * 0.4f, 0.3f + rnd.nextFloat() * 0.4f)
+        val zoomFrom = if (reducedMotion) 1f else DreamPlan.ZOOM_FROM
+        val zoomTo = if (reducedMotion) 1f else DreamPlan.ZOOM_TO
         val matrix = Matrix()
         fun place(t: Float) {
             val w = view.width
@@ -314,8 +342,8 @@ class GroupDreamService : DreamService() {
                     w,
                     h,
                     t,
-                    DreamPlan.ZOOM_FROM,
-                    DreamPlan.ZOOM_TO,
+                    zoomFrom,
+                    zoomTo,
                     from,
                     to,
                     whole = whole,
@@ -325,9 +353,9 @@ class GroupDreamService : DreamService() {
             matrix.postTranslate(f.dx, f.dy)
             view.imageMatrix = matrix
         }
-        if (whole) {
-            // A whole photo does not drift: place it once, and again when the layout changes (a
-            // fold mid-session), instead of 60 identical frames a second.
+        if (whole || reducedMotion) {
+            // A whole photo (or reduced motion) does not drift: place it once, and again when the
+            // layout changes (a fold mid-session), instead of 60 identical frames a second.
             val l =
                 android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place(0f) }
             view.addOnLayoutChangeListener(l)

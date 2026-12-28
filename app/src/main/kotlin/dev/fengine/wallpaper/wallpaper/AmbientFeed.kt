@@ -30,8 +30,13 @@ object AmbientFeed {
     private const val PREFS = "ambient_weather"
     private const val KEY_TEXT = "text"
     private const val KEY_EXPIRES = "expires_at"
+    private const val KEY_BROADCAST_ENABLED = "broadcast_enabled"
     private const val DEFAULT_TTL_MINUTES = 180
+    private const val MIN_TTL_MINUTES = 5
+    private const val MAX_TTL_MINUTES = 12 * 60
+    private const val MAX_WEATHER_LENGTH = 32
     private const val CALENDAR_HORIZON_MS = 12 * 3_600_000L
+    private val WHITESPACE_AND_CONTROL = Regex("[\\p{Cntrl}\\s]+")
 
     fun hasCalendarPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
@@ -76,6 +81,33 @@ object AmbientFeed {
             .getOrNull()
     }
 
+    /** Whether [WeatherReceiver] accepts local weather broadcasts (off by default). */
+    fun isWeatherBroadcastEnabled(context: Context): Boolean =
+        context
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_BROADCAST_ENABLED, false)
+
+    /** Opt in or out of accepting local weather broadcasts via [WeatherReceiver]. */
+    fun setWeatherBroadcastEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_BROADCAST_ENABLED, enabled)
+        }
+    }
+
+    /** Sanitizes and formats optional temperature and condition text for the ambient clock line. */
+    fun sanitizeWeather(temp: String?, condition: String?): String {
+        fun clean(raw: String?): String? =
+            raw?.replace(WHITESPACE_AND_CONTROL, " ")?.trim()?.takeIf { it.isNotEmpty() }
+        return listOfNotNull(clean(temp), clean(condition))
+            .joinToString(" ")
+            .take(MAX_WEATHER_LENGTH)
+            .trimEnd()
+    }
+
+    /** Clamps a weather broadcast TTL in minutes to `[5, 720]`. */
+    fun clampedTtlMinutes(ttlMinutes: Int): Int =
+        ttlMinutes.coerceIn(MIN_TTL_MINUTES, MAX_TTL_MINUTES)
+
     /** Current local weather text from [WeatherReceiver], or null if unset or expired. */
     fun currentWeather(context: Context, nowMs: Long = System.currentTimeMillis()): String? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -91,14 +123,8 @@ object AmbientFeed {
         ttlMinutes: Int = DEFAULT_TTL_MINUTES,
         nowMs: Long = System.currentTimeMillis(),
     ) {
-        val text =
-            listOfNotNull(
-                    temp?.trim()?.takeIf { it.isNotEmpty() },
-                    condition?.trim()?.takeIf { it.isNotEmpty() },
-                )
-                .joinToString(" ")
-                .take(32)
-        val clampedTtl = ttlMinutes.coerceIn(5, 12 * 60)
+        val text = sanitizeWeather(temp, condition)
+        val clampedTtl = clampedTtlMinutes(ttlMinutes)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             if (text.isEmpty()) {
                 remove(KEY_TEXT)
@@ -166,6 +192,7 @@ object AmbientFeed {
 class WeatherReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != AmbientFeed.ACTION_UPDATE_WEATHER) return
+        if (!AmbientFeed.isWeatherBroadcastEnabled(context)) return
         val temp = intent.getStringExtra(AmbientFeed.EXTRA_TEMP)
         val condition = intent.getStringExtra(AmbientFeed.EXTRA_CONDITION)
         val ttl = intent.getIntExtra(AmbientFeed.EXTRA_TTL_MINUTES, 180)

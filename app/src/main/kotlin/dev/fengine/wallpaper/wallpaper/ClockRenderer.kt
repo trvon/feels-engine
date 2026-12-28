@@ -18,6 +18,60 @@ import java.util.Locale
  * and the Screen saver (`GroupDreamService`).
  */
 object ClockRenderer {
+    private val SCRIM_COLORS = intArrayOf(0x55000000, 0x00000000, 0x00000000, 0x66000000)
+    private val SCRIM_STOPS = floatArrayOf(0f, 0.28f, 0.72f, 1f)
+
+    private val editorialTypeface by lazy { Typeface.create(Typeface.SERIF, Typeface.NORMAL) }
+    private val cleanTypeface by lazy { Typeface.create("sans-serif-light", Typeface.NORMAL) }
+    private val stackedTypeface by lazy { Typeface.create("sans-serif-medium", Typeface.BOLD) }
+    private val subTypeface by lazy { Typeface.create("sans-serif", Typeface.NORMAL) }
+
+    private fun typefaceFor(style: ClockStyle): Typeface =
+        when (style) {
+            ClockStyle.EDITORIAL -> editorialTypeface
+            ClockStyle.CLEAN -> cleanTypeface
+            ClockStyle.STACKED -> stackedTypeface
+            ClockStyle.OFF -> Typeface.DEFAULT
+        }
+
+    private class RenderCache {
+        val calendar: Calendar = Calendar.getInstance()
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        var scrimHeight = -1
+
+        val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+        val subPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = subTypeface
+            }
+
+        private var locale: Locale? = null
+        lateinit var dateFmt: SimpleDateFormat
+        lateinit var hour24Fmt: SimpleDateFormat
+        lateinit var hour12Fmt: SimpleDateFormat
+        lateinit var minFmt: SimpleDateFormat
+        lateinit var time24Fmt: SimpleDateFormat
+        lateinit var time12Fmt: SimpleDateFormat
+
+        fun ensureFormats() {
+            val current = Locale.getDefault()
+            if (current == locale) return
+            locale = current
+            dateFmt = SimpleDateFormat("EEE, MMM d", current)
+            hour24Fmt = SimpleDateFormat("HH", current)
+            hour12Fmt = SimpleDateFormat("hh", current)
+            minFmt = SimpleDateFormat("mm", current)
+            time24Fmt = SimpleDateFormat("HH:mm", current)
+            time12Fmt = SimpleDateFormat("h:mm", current)
+        }
+    }
+
+    private val cache =
+        object : ThreadLocal<RenderCache>() {
+            override fun initialValue(): RenderCache = RenderCache()
+        }
+
     fun drawAtmosphereAndScrim(
         canvas: Canvas,
         width: Int,
@@ -27,25 +81,29 @@ object ClockRenderer {
         darkMode: Boolean,
     ) {
         if (width <= 0 || height <= 0) return
+        val rc = cache.get()!!
         if (atmosphere) {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            rc.calendar.timeInMillis = System.currentTimeMillis()
+            val hour = rc.calendar.get(Calendar.HOUR_OF_DAY)
             val tint = OverlayLayout.atmosphereTint(hour, darkMode)
             if (Color.alpha(tint) > 0) canvas.drawColor(tint)
         }
         if (legibilityScrim) {
-            val p = Paint(Paint.ANTI_ALIAS_FLAG)
             // Soft top and bottom gradient so status bar, clock, and bottom icons always read well.
-            p.shader =
-                LinearGradient(
-                    0f,
-                    0f,
-                    0f,
-                    height.toFloat(),
-                    intArrayOf(0x55000000, 0x00000000, 0x00000000, 0x66000000),
-                    floatArrayOf(0f, 0.28f, 0.72f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+            if (rc.scrimHeight != height) {
+                rc.scrimHeight = height
+                rc.scrimPaint.shader =
+                    LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        height.toFloat(),
+                        SCRIM_COLORS,
+                        SCRIM_STOPS,
+                        Shader.TileMode.CLAMP,
+                    )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), rc.scrimPaint)
         }
     }
 
@@ -63,23 +121,18 @@ object ClockRenderer {
         now: Date = Date(),
     ) {
         if (style == ClockStyle.OFF || width <= 0 || height <= 0) return
+        val rc = cache.get()!!
+        rc.ensureFormats()
         val minEdge = minOf(width, height).toFloat()
         val cx = width / 2f + parallaxDx
         val cy = OverlayLayout.anchorY(zone, height)
 
         val shadowColor = Color.argb((colors.scrimAlpha * 255).toInt().coerceIn(0, 255), 0, 0, 0)
         val clockPaint =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            rc.clockPaint.apply {
                 color = colors.textArgb
-                textAlign = Paint.Align.CENTER
                 setShadowLayer(minEdge * 0.018f, 0f, minEdge * 0.004f, shadowColor)
-                typeface =
-                    when (style) {
-                        ClockStyle.EDITORIAL -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-                        ClockStyle.CLEAN -> Typeface.create("sans-serif-light", Typeface.NORMAL)
-                        ClockStyle.STACKED -> Typeface.create("sans-serif-medium", Typeface.BOLD)
-                        ClockStyle.OFF -> Typeface.DEFAULT
-                    }
+                typeface = typefaceFor(style)
                 textSize =
                     when (style) {
                         ClockStyle.STACKED -> minEdge * 0.20f
@@ -88,27 +141,24 @@ object ClockRenderer {
                     }
             }
 
-        val dateStr = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now)
+        val dateStr = rc.dateFmt.format(now)
         val ambient = OverlayLayout.formatAmbientLine(dateStr, eventText, weatherText)
         val subPaint =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            rc.subPaint.apply {
                 color = colors.textArgb
                 alpha = 235
-                textAlign = Paint.Align.CENTER
                 textSize = minEdge * 0.036f
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
                 setShadowLayer(minEdge * 0.012f, 0f, minEdge * 0.003f, shadowColor)
             }
 
         if (style == ClockStyle.STACKED) {
-            val hourFmt = SimpleDateFormat(if (is24Hour) "HH" else "hh", Locale.getDefault())
-            val minFmt = SimpleDateFormat("mm", Locale.getDefault())
+            val hourFmt = if (is24Hour) rc.hour24Fmt else rc.hour12Fmt
             val lineGap = clockPaint.textSize * 0.88f
             canvas.drawText(hourFmt.format(now), cx, cy - lineGap * 0.15f, clockPaint)
-            canvas.drawText(minFmt.format(now), cx, cy + lineGap * 0.85f, clockPaint)
+            canvas.drawText(rc.minFmt.format(now), cx, cy + lineGap * 0.85f, clockPaint)
             canvas.drawText(ambient, cx, cy + lineGap * 1.18f, subPaint)
         } else {
-            val timeFmt = SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm", Locale.getDefault())
+            val timeFmt = if (is24Hour) rc.time24Fmt else rc.time12Fmt
             canvas.drawText(timeFmt.format(now), cx, cy, clockPaint)
             canvas.drawText(ambient, cx, cy + clockPaint.textSize * 0.34f, subPaint)
         }
