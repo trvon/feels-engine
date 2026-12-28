@@ -31,16 +31,25 @@ data class LayoutSpec(
     val coverWidth: Dp,
     /** Content never grows past this; it centres instead, so tablets do not stretch text lines. */
     val maxContentWidth: Dp,
+    /** Horizontal page gutter: 12 dp sandwich covers, 20 dp compact phones, 24 dp wide. */
+    val pageMargin: Dp,
 ) {
     companion object {
-        fun forWidth(widthDp: Int): LayoutSpec =
-            when {
+        fun forWidth(widthDp: Int): LayoutSpec {
+            val margin =
+                when {
+                    widthDp < 380 -> 12.dp // sandwich covers, small phones
+                    widthDp < 600 -> 20.dp // compact phones (Quiet Paper whitespace)
+                    else -> 24.dp // unfolded foldables, tablets
+                }
+            return when {
                 widthDp < 360 ->
                     LayoutSpec(
                         Lane.COMPACT,
                         columns = 3,
                         coverWidth = 128.dp,
                         maxContentWidth = 600.dp,
+                        pageMargin = margin,
                     ) // small phones
                 widthDp < 600 ->
                     LayoutSpec(
@@ -48,6 +57,7 @@ data class LayoutSpec(
                         columns = 3,
                         coverWidth = 150.dp,
                         maxContentWidth = 600.dp,
+                        pageMargin = margin,
                     ) // phones, cover screens
                 widthDp < 840 ->
                     LayoutSpec(
@@ -55,6 +65,7 @@ data class LayoutSpec(
                         columns = 4,
                         coverWidth = 170.dp,
                         maxContentWidth = 720.dp,
+                        pageMargin = margin,
                     ) // unfolded foldables, small tablets
                 else ->
                     LayoutSpec(
@@ -62,8 +73,10 @@ data class LayoutSpec(
                         columns = 6,
                         coverWidth = 190.dp,
                         maxContentWidth = 840.dp,
+                        pageMargin = margin,
                     ) // tablets
             }
+        }
     }
 }
 

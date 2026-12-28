@@ -147,6 +147,11 @@ private fun FengineApp(vm: MainViewModel, openAt: String? = null) {
         val canAddTile = remember {
             dev.fengine.wallpaper.shortcuts.NextPhotoTileService.canRequestAdd()
         }
+        var weatherBroadcastEnabled by remember {
+            mutableStateOf(
+                dev.fengine.wallpaper.wallpaper.AmbientFeed.isWeatherBroadcastEnabled(context)
+            )
+        }
         SettingsScreen(
             settings = settings,
             onBack = { settingsOpen = false },
@@ -175,9 +180,19 @@ private fun FengineApp(vm: MainViewModel, openAt: String? = null) {
             onSetHomeBlur = vm::setHomeBlur,
             onSetLegibilityScrim = vm::setLegibilityScrim,
             onSetAtmosphere = vm::setAtmosphere,
+            weatherBroadcastEnabled = weatherBroadcastEnabled,
+            onSetWeatherBroadcastEnabled = { enabled ->
+                dev.fengine.wallpaper.wallpaper.AmbientFeed.setWeatherBroadcastEnabled(
+                    context,
+                    enabled,
+                )
+                weatherBroadcastEnabled = enabled
+            },
             weatherText =
-                remember(settings.clockStyle) {
-                    dev.fengine.wallpaper.wallpaper.AmbientFeed.currentWeather(context)
+                remember(settings.clockStyle, weatherBroadcastEnabled) {
+                    if (weatherBroadcastEnabled)
+                        dev.fengine.wallpaper.wallpaper.AmbientFeed.currentWeather(context)
+                    else null
                 },
             screenSaverWeek = screenSaverWeek,
             onSetTapToChange = vm::setTapToChange,

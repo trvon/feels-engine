@@ -259,17 +259,28 @@ fun GroupScreen(
         }
 
         // Bulk import with no 100-photo limit: Google Photos' own Share, whose search reaches the
-        // whole cloud library (ShareActivity saves a copy of each).
-        StatusCard(
-            title = "Adding a lot at once",
-            body =
-                "1. In Google Photos, search for a person, place or word like beach.\n" +
-                    "2. Long-press a photo, then tap the others or drag across them to select.\n" +
-                    "3. Tap Share, then Feels Engine, and choose this group.\n" +
-                    "Sharing has no limit on how many, and each photo is saved in the app so it keeps showing after Google Photos frees up space.",
-            action = "Open Google Photos" to { onOpenGooglePhotos() },
-        )
-        Spacer(Modifier.height(Space.section))
+        // whole cloud library (ShareActivity saves a copy of each). Starts collapsed when the group
+        // already has photos so imagery stays front-and-center (progressive disclosure).
+        var showBulkGuide by remember(group.id) { mutableStateOf(shown.isEmpty()) }
+        if (showBulkGuide) {
+            StatusCard(
+                title = "Adding a lot at once",
+                body =
+                    "1. In Google Photos, search for a person, place or word like beach.\n" +
+                        "2. Long-press a photo, then tap the others or drag across them to select.\n" +
+                        "3. Tap Share, then Feels Engine, and choose this group.\n" +
+                        "Sharing has no limit on how many, and each photo is saved in the app so it keeps showing after Google Photos frees up space.",
+                action = "Open Google Photos" to { onOpenGooglePhotos() },
+                secondaryAction =
+                    if (shown.isNotEmpty()) "Hide" to { showBulkGuide = false } else null,
+            )
+            Spacer(Modifier.height(Space.section))
+        } else {
+            TextAction("Adding a lot at once? How to share from Google Photos") {
+                showBulkGuide = true
+            }
+            Spacer(Modifier.height(Space.lg))
+        }
 
         if (persistedGrants >= MainViewModel.GRANT_WARN_AT) {
             Spacer(Modifier.height(Space.md))

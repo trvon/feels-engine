@@ -74,4 +74,7 @@ object Size {
     /** Accent colour swatch circle inside a 48 dp touch target. */
     val swatch: Dp = 32.dp
     val swatchBorder: Dp = 2.dp
+
+    /** Minimum width for a non-stretched primary button in the wide lane. */
+    val primaryButtonMinWidth: Dp = 180.dp
 }

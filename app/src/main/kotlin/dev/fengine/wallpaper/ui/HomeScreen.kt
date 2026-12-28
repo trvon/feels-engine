@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -38,23 +38,25 @@ import dev.fengine.wallpaper.ui.design.Caption
 import dev.fengine.wallpaper.ui.design.CoverCard
 import dev.fengine.wallpaper.ui.design.Eyebrow
 import dev.fengine.wallpaper.ui.design.Headline
+import dev.fengine.wallpaper.ui.design.Lane
+import dev.fengine.wallpaper.ui.design.LocalLayout
 import dev.fengine.wallpaper.ui.design.NewCoverCard
 import dev.fengine.wallpaper.ui.design.Page
 import dev.fengine.wallpaper.ui.design.PhotoImage
 import dev.fengine.wallpaper.ui.design.Radius
-import dev.fengine.wallpaper.ui.design.RailPadding
 import dev.fengine.wallpaper.ui.design.Section
 import dev.fengine.wallpaper.ui.design.Sheet
 import dev.fengine.wallpaper.ui.design.Size
 import dev.fengine.wallpaper.ui.design.Space
+import dev.fengine.wallpaper.ui.design.StatusCard
 import dev.fengine.wallpaper.ui.design.TextAction
+import dev.fengine.wallpaper.ui.design.railPadding
 
 /**
  * The one main screen. Reads top to bottom like a magazine page: a headline sentence that says what
  * the app is doing, the groups as covers, which group each screen shows (the only place that is
  * chosen) and one primary action: Start, then Next photo.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     settings: Settings,
@@ -106,54 +108,74 @@ fun HomeScreen(
             Format.status(settings, is24),
             caption = Format.lastResult(settings, System.currentTimeMillis(), is24),
         )
-        // Only when something is wrong: the worst single fact and its one fix (Health).
-        health?.let { line ->
+        // 75/25 content-first viewport budget: at most one highest-priority notice above Groups
+        // so the photo rail stays above the fold on compact phones and sandwich covers.
+        val notice =
+            HomeNotice.pick(
+                health = health,
+                motionLostAt = settings.motionLostAt,
+                motionOn = settings.motionOn,
+                orphanPhotos = orphanPhotos,
+                motionOffered = settings.motionOffered,
+                lastRotationAt = settings.lastRotationAt,
+            )
+        if (notice != null) {
             Spacer(Modifier.height(Space.md))
-            Caption(line.text)
-            TextAction(
-                when (line.fix) {
-                    dev.fengine.wallpaper.data.Health.Fix.APP_SLEEP -> "Open app settings"
-                    dev.fengine.wallpaper.data.Health.Fix.GROUP -> "Open the group"
-                }
-            ) {
-                onHealthFix(line)
+            when (notice) {
+                is HomeNotice.Health ->
+                    StatusCard(
+                        title =
+                            when (notice.line.fix) {
+                                dev.fengine.wallpaper.data.Health.Fix.APP_SLEEP ->
+                                    "Rotation delayed"
+                                dev.fengine.wallpaper.data.Health.Fix.GROUP ->
+                                    "Some photos need attention"
+                            },
+                        body = notice.line.text,
+                        tone = MaterialTheme.colorScheme.errorContainer,
+                        action =
+                            when (notice.line.fix) {
+                                dev.fengine.wallpaper.data.Health.Fix.APP_SLEEP ->
+                                    "Open app settings"
+                                dev.fengine.wallpaper.data.Health.Fix.GROUP -> "Open the group"
+                            } to { onHealthFix(notice.line) },
+                    )
+                is HomeNotice.MotionLost ->
+                    StatusCard(
+                        title = "Motion was turned off",
+                        body = Format.motionLost(notice.lostAt),
+                        tone = MaterialTheme.colorScheme.secondaryContainer,
+                        action = "Turn Motion back on" to onTurnOnMotion,
+                        secondaryAction = "Dismiss" to onDismissMotionLost,
+                    )
+                is HomeNotice.OrphanPhotos ->
+                    StatusCard(
+                        title = "Recovered photos",
+                        body = Format.orphanPhotos(notice.count),
+                        tone = MaterialTheme.colorScheme.secondaryContainer,
+                        action = "Put them back" to onPutBackPhotos,
+                        secondaryAction = "Let them go" to onLetPhotosGo,
+                    )
+                HomeNotice.MotionOffer ->
+                    StatusCard(
+                        title = "Make it move",
+                        body = "Motion pans each photo as you swipe and fades between them.",
+                        action =
+                            "Try Motion" to
+                                {
+                                    onDismissMotionOffer()
+                                    onTurnOnMotion()
+                                },
+                        secondaryAction = "Not now" to onDismissMotionOffer,
+                    )
             }
         }
-        // Once, after the first change: Motion is the app's headline look, and lives in Settings.
-        if (!settings.motionOffered && !settings.motionOn && settings.lastRotationAt > 0) {
-            Spacer(Modifier.height(Space.md))
-            Caption("Make it move: Motion pans each photo as you swipe and fades between them.")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-                TextAction("Try Motion") {
-                    onDismissMotionOffer()
-                    onTurnOnMotion()
-                }
-                TextAction("Not now", onDismissMotionOffer)
-            }
-        }
-        if (settings.motionLostAt > 0 && !settings.motionOn) {
-            Spacer(Modifier.height(Space.md))
-            Caption(Format.motionLost(settings.motionLostAt))
-            // Wraps at large text sizes instead of squeezing Dismiss.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-                TextAction("Turn Motion back on", onTurnOnMotion)
-                TextAction("Dismiss", onDismissMotionLost)
-            }
-        }
-        if (orphanPhotos > 0) {
-            Spacer(Modifier.height(Space.md))
-            Caption(Format.orphanPhotos(orphanPhotos))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-                TextAction("Put them back", onPutBackPhotos)
-                TextAction("Let them go", onLetPhotosGo)
-            }
-        }
-        Spacer(Modifier.height(Space.section))
+        Spacer(Modifier.height(Space.xl))
 
         Section("Groups") {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.md),
-                contentPadding = RailPadding,
+                contentPadding = railPadding(),
             ) {
                 items(settings.groups.size) { i ->
                     val g = settings.groups[i]
@@ -203,11 +225,15 @@ fun HomeScreen(
         HorizontalDivider()
         Spacer(Modifier.height(Space.lg))
         // One button, the next thing to do: start the rotation, then change the photo. Which group
-        // shows where is chosen above, under Screens, and nowhere else.
+        // shows where is chosen above, under Screens, and nowhere else. Never stretched full width
+        // on wide layouts.
+        val wide = LocalLayout.current.lane == Lane.WIDE
         Button(
             onClick = if (settings.enabled) onChangeNow else onStart,
             enabled = settings.canRotate,
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                if (wide) Modifier.widthIn(min = Size.primaryButtonMinWidth)
+                else Modifier.fillMaxWidth(),
         ) {
             Text(if (settings.enabled) "Next photo" else "Start")
         }

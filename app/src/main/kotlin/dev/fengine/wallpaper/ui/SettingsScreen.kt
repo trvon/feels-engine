@@ -62,6 +62,7 @@ import dev.fengine.wallpaper.data.Settings
 import dev.fengine.wallpaper.data.ThemeMode
 import dev.fengine.wallpaper.ui.design.ActionBar
 import dev.fengine.wallpaper.ui.design.Caption
+import dev.fengine.wallpaper.ui.design.ChoiceControl
 import dev.fengine.wallpaper.ui.design.Headline
 import dev.fengine.wallpaper.ui.design.Page
 import dev.fengine.wallpaper.ui.design.Radius
@@ -108,6 +109,8 @@ fun SettingsScreen(
     onSetHomeBlur: (HomeBlur) -> Unit = {},
     onSetLegibilityScrim: (Boolean) -> Unit = {},
     onSetAtmosphere: (Boolean) -> Unit = {},
+    weatherBroadcastEnabled: Boolean = false,
+    onSetWeatherBroadcastEnabled: (Boolean) -> Unit = {},
     weatherText: String? = null,
     screenSaverWeek: Map<String, Int> = emptyMap(),
     onSetTapToChange: (Boolean) -> Unit = {},
@@ -274,7 +277,7 @@ fun SettingsScreen(
         PreferenceGroup("Wallpaper canvas") {
             Text("Dynamic clock", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Space.sm))
-            Segmented(
+            ChoiceControl(
                 options =
                     listOf(
                         ClockStyle.OFF to "Off",
@@ -296,7 +299,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(Space.md))
                 Text("Clock placement", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Space.sm))
-                Segmented(
+                ChoiceControl(
                     options =
                         listOf(
                             ClockPlacement.AUTO to "Auto",
@@ -335,17 +338,28 @@ fun SettingsScreen(
                 Caption(
                     "Reads your phone's local calendar only (no network) to show the next upcoming event under the clock."
                 )
-                Spacer(Modifier.height(Space.sm))
-                Caption(
-                    if (weatherText != null) "Local weather feed: $weatherText"
-                    else
-                        "Offline weather hook: automations (Tasker, MacroDroid) can broadcast dev.fengine.wallpaper.UPDATE_WEATHER with temp and condition extras."
+                SwitchRow(
+                    "Allow local weather broadcasts",
+                    weatherBroadcastEnabled,
+                    onSetWeatherBroadcastEnabled,
                 )
+                if (weatherBroadcastEnabled) {
+                    Caption(
+                        if (weatherText != null)
+                            "Local weather feed: $weatherText. Automations (Tasker, MacroDroid) can broadcast dev.fengine.wallpaper.UPDATE_WEATHER with temp and condition extras."
+                        else
+                            "Automations (Tasker, MacroDroid) can broadcast dev.fengine.wallpaper.UPDATE_WEATHER with temp and condition extras."
+                    )
+                } else {
+                    Caption(
+                        "Off by default. Turn on to let local automations push weather text under the clock."
+                    )
+                }
             }
             Spacer(Modifier.height(Space.lg))
             Text("Parallax depth", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Space.sm))
-            Segmented(
+            ChoiceControl(
                 options =
                     listOf(
                         ParallaxStrength.OFF to "Off",

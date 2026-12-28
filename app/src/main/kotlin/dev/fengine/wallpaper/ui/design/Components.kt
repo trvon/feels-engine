@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.util.LruCache
 import android.util.Size as AndroidSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,7 +107,7 @@ fun Page(content: @Composable ColumnScope.() -> Unit) {
                             .fillMaxWidth()
                             .imePadding()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = Space.page)
+                            .padding(horizontal = spec.pageMargin)
                 ) {
                     Spacer(Modifier.height(Space.xl))
                     content()
@@ -286,6 +287,25 @@ fun ActionBar(
     }
 }
 
+/**
+ * A group of related actions (e.g. confirm/dismiss pairs). Keeps buttons on one start-aligned row
+ * when they fit and wraps cleanly at large text scales without squeezing labels.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ActionGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        content()
+    }
+}
+
 /** A row of single-choice chips; wraps on narrow screens instead of clipping. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -293,8 +313,10 @@ fun <T> ChipRow(
     options: List<Pair<T, String>>,
     selected: T?,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     FlowRow(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
@@ -309,7 +331,7 @@ fun <T> ChipRow(
 }
 
 /**
- * Rounded surface with a title, a body and at most one text action. Used for status and guidance.
+ * Rounded surface with a title, a body and up to two text actions. Used for status and guidance.
  */
 @Composable
 fun StatusCard(
@@ -317,6 +339,7 @@ fun StatusCard(
     body: String,
     tone: Color = MaterialTheme.colorScheme.surfaceVariant,
     action: Pair<String, () -> Unit>? = null,
+    secondaryAction: Pair<String, () -> Unit>? = null,
 ) {
     Surface(
         color = tone,
@@ -327,9 +350,12 @@ fun StatusCard(
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Space.xs))
             Text(body, style = MaterialTheme.typography.bodyMedium)
-            action?.let {
-                Spacer(Modifier.height(Space.md))
-                TextAction(it.first, it.second)
+            if (action != null || secondaryAction != null) {
+                Spacer(Modifier.height(Space.sm))
+                ActionGroup {
+                    action?.let { TextAction(it.first, it.second) }
+                    secondaryAction?.let { TextAction(it.first, it.second) }
+                }
             }
         }
     }
@@ -439,13 +465,14 @@ fun Sheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    when (currentLayoutSpec().lane) {
+    val spec = currentLayoutSpec()
+    when (spec.lane) {
         Lane.COMPACT -> {
             ModalBottomSheet(onDismissRequest = onDismiss) {
                 Column(
                     modifier =
                         Modifier.verticalScroll(rememberScrollState())
-                            .padding(horizontal = Space.page)
+                            .padding(horizontal = spec.pageMargin)
                 ) {
                     content()
                     Spacer(Modifier.height(Space.xl))
@@ -463,7 +490,7 @@ fun Sheet(
                     Column(
                         modifier =
                             Modifier.verticalScroll(rememberScrollState())
-                                .padding(horizontal = Space.page, vertical = Space.xl)
+                                .padding(horizontal = spec.pageMargin, vertical = Space.xl)
                     ) {
                         content()
                     }
@@ -547,13 +574,22 @@ fun NewCoverCard(
     }
 }
 
-/** Horizontal rail padding so the last card can scroll clear of the gutter. */
-val RailPadding = PaddingValues(end = Space.page)
+/** Horizontal rail padding so the last card can scroll clear of the responsive page gutter. */
+@Composable fun railPadding(): PaddingValues = PaddingValues(end = LocalLayout.current.pageMargin)
+
+private const val THUMB_CACHE_MAX_BYTES = 16 * 1024 * 1024
+
+private val thumbnailCache =
+    object : LruCache<String, ImageBitmap>(THUMB_CACHE_MAX_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4).coerceAtLeast(1)
+    }
 
 /**
  * Thumbnail loader shared by tiles and covers: ContentResolver.loadThumbnail (API 29+), which the
- * picker and media providers serve without a full decode. A lost grant renders as a plain surface
- * instead of crashing.
+ * picker and media providers serve without a full decode, backed by a bounded in-memory LRU cache
+ * so scrolling and Home <-> Group navigation avoid redundant decodes. A lost grant renders as a
+ * plain surface instead of crashing.
  */
 @Composable
 fun PhotoImage(
@@ -562,19 +598,29 @@ fun PhotoImage(
     contentDescription: String?,
 ) {
     val context = LocalContext.current
+    val cached = thumbnailCache.get(uri)
     val bitmap by
-        produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
+        produceState(initialValue = cached, key1 = uri) {
+            if (value != null) return@produceState
             value =
                 withContext(Dispatchers.IO) {
-                    // The system thumbnail road fails for Google Photos cloud items; decode a small
-                    // copy instead.
-                    val parsed = uri.toUri()
-                    loadThumbnail(context.contentResolver, parsed)
-                        ?: runCatching {
-                            Images.decode(context, parsed, THUMB_EDGE).asImageBitmap()
+                    thumbnailCache.get(uri)
+                        ?: run {
+                            // The system thumbnail road fails for Google Photos cloud items; decode
+                            // a small copy instead.
+                            val parsed = uri.toUri()
+                            val loaded =
+                                loadThumbnail(context.contentResolver, parsed)
+                                    ?: runCatching {
+                                        Images.decode(context, parsed, THUMB_EDGE).asImageBitmap()
+                                    }
+                                        .onFailure {
+                                            Log.w("PhotoImage", "no thumbnail for $uri", it)
+                                        }
+                                        .getOrNull()
+                            if (loaded != null) thumbnailCache.put(uri, loaded)
+                            loaded
                         }
-                            .onFailure { Log.w("PhotoImage", "no thumbnail for $uri", it) }
-                            .getOrNull()
                 }
         }
     bitmap?.let {
@@ -599,6 +645,25 @@ private fun loadThumbnail(
         resolver.loadThumbnail(uri, AndroidSize(THUMB_EDGE, THUMB_EDGE), null).asImageBitmap()
     }
         .getOrNull()
+}
+
+/**
+ * Single-choice control that respects the compact segment ceiling (at most 3 segments on compact
+ * widths so labels never wrap or clip). Uses [ChipRow] for 4+ options in the compact lane and
+ * [Segmented] otherwise.
+ */
+@Composable
+fun <T> ChoiceControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (options.size > 3 && LocalLayout.current.lane == Lane.COMPACT) {
+        ChipRow(options = options, selected = selected, onSelect = onSelect, modifier = modifier)
+    } else {
+        Segmented(options = options, selected = selected, onSelect = onSelect, modifier = modifier)
+    }
 }
 
 /**
