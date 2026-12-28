@@ -120,6 +120,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
+    // Compiles and installs app/src/main/baseline-prof.txt for faster cold start and smoother
+    // Compose + live-wallpaper first frames (improves Play Android Vitals).
+    implementation(libs.androidx.profileinstaller)
     // On-device only: ML Kit base image labeling (bundled model), Gemini Nano Prompt API, and
     // subject segmentation for placing the dynamic clock behind foreground subjects.
     implementation(libs.mlkit.image.labeling)

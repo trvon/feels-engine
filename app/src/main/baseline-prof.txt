@@ -1,0 +1,41 @@
+# Baseline Profile for Feels Engine (compiled by AGP into assets/dexopt/baseline.prof and
+# installed on-device by androidx.profileinstaller for faster cold starts and smoother first
+# frames in Compose and PhotoWallpaperService).
+#
+# Format: ART Human-Readable Profile (HRF)
+#   H = hot, S = startup, P = post-startup; L<class>;->**(**)** = all methods in class.
+
+HSPLdev/fengine/wallpaper/FengineApp;->**(**)**
+HSPLdev/fengine/wallpaper/MainActivity;->**(**)**
+HSPLdev/fengine/wallpaper/MainActivityKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/MainViewModel;->**(**)**
+HSPLdev/fengine/wallpaper/ui/HomeScreenKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/HomeNotice;->**(**)**
+HSPLdev/fengine/wallpaper/ui/GroupScreenKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/SettingsScreenKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/ThemeKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/Format;->**(**)**
+HSPLdev/fengine/wallpaper/ui/Palette;->**(**)**
+HSPLdev/fengine/wallpaper/ui/design/ComponentsKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/design/LayoutKt;->**(**)**
+HSPLdev/fengine/wallpaper/ui/design/LayoutSpec;->**(**)**
+HSPLdev/fengine/wallpaper/ui/design/LayoutSpec$Companion;->**(**)**
+HSPLdev/fengine/wallpaper/data/Settings;->**(**)**
+HSPLdev/fengine/wallpaper/data/SettingsCodec;->**(**)**
+HSPLdev/fengine/wallpaper/data/SettingsStore;->**(**)**
+HSPLdev/fengine/wallpaper/data/Group;->**(**)**
+HSPLdev/fengine/wallpaper/data/Screens;->**(**)**
+HSPLdev/fengine/wallpaper/data/Health;->**(**)**
+HSPLdev/fengine/wallpaper/data/Ledger;->**(**)**
+HSPLdev/fengine/wallpaper/data/LedgerStore;->**(**)**
+HSPLdev/fengine/wallpaper/schedule/RotationPlan;->**(**)**
+HSPLdev/fengine/wallpaper/schedule/RotationScheduler;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/WallpaperCrop;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/ClockRenderer;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/OverlayLayout;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/AmbientFeed;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/live/LiveEngineState;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/live/LiveFrame;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/live/LiveWallpaper;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/live/PhotoWallpaperService;->**(**)**
+HSPLdev/fengine/wallpaper/wallpaper/live/PhotoWallpaperService$PhotoEngine;->**(**)**

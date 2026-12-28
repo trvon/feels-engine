@@ -187,3 +187,35 @@ build d74451a, `scripts/profile-live.sh emulator-5610 30`:
 | Memory | Java heap 14 MB, native heap 38 MB PSS |
 
 Pixel 8 round still pending: replacing its 0.2.1 needs an uninstall.
+
+## Release profiling, canvas draw budget and Baseline Profiles
+
+`scripts/profile-release.sh <serial> [apk]` profiles a minified release build
+(`./gradlew assembleRelease -PciDebugSigning`) without debug instrumentation
+overhead:
+
+- Measures 5 cold starts (`am force-stop` + `am start -W`) and reports min,
+  median and max `TotalTime`.
+- Resets `dumpsys gfxinfo dev.fengine.wallpaper`, runs 5 Home → Settings → Back
+  cycles (locating `Settings` and `Back` via `uiautomator dump`), and reports
+  `Janky frames`, `50th`/`95th`/`99th` percentiles, and `TOTAL PSS`,
+  `Native Heap` and `Graphics` from `dumpsys meminfo`.
+- Notes whether `PhotoWallpaperService` is bound in the same process so live
+  wallpaper surfaces and bitmaps are not conflated with UI-only memory.
+
+Two draw-path budgets keep the wallpaper canvas lean during motion and minute
+ticks:
+
+- `ClockRenderer` uses an allocation-free draw path (reusing cached `Paint`,
+  `Typeface`, `LinearGradient` shader keyed by canvas height, and formatted
+  time/date buffers) so parallax offsets, cross-fades and minute updates do not
+  churn the heap on the render thread.
+- `SubjectCutout` downscales input bitmaps to a 1024 px max-edge budget before
+  running ML Kit Subject Segmentation and recycles temporary copies, bounding
+  inference latency and native bitmap memory on high-megapixel photos.
+
+**Baseline Profile:** `app/src/main/baseline-prof.txt` paired with
+`androidx.profileinstaller` compiles into `assets/dexopt/baseline.prof` in
+release builds to AOT-compile startup, Compose screens, `ClockRenderer`,
+`OverlayLayout`, and `PhotoWallpaperService` on install instead of waiting for
+background ART compilation.
