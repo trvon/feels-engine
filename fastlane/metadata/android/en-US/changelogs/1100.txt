@@ -1,0 +1,5 @@
+• Dynamic clock styles (Editorial, Clean, Stacked) on Motion Home and Screen saver with face-aware quiet-zone placement.
+• Optional on-device subject depth layering places the clock behind foreground subjects.
+• Home-only blur, legibility scrim, and local time-of-day atmosphere.
+• Optional offline next calendar event (opt-in READ_CALENDAR) and local automation weather hook.
+• Still 100% offline: zero network permission, zero broad photo permissions.

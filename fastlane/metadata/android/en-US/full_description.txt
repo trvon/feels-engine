@@ -1,0 +1,36 @@
+Feels Engine puts your own photos on the home screen, lock screen, foldable cover and inner screens, and charging screen saver, changing them on a rhythm you choose. Everything runs on your phone. Nothing leaves the device.
+
+HOW IT WORKS
+Make a group, choose where it shows (home, lock, cover, or screen saver), set a rhythm from every 15 minutes to once a day or at fixed times, and turn it on. You can also shuffle, prefer darker photos while the phone is in dark mode, or advance with a Quick Settings tile, a 1x1 Material You home-screen widget, or a double-tap on empty space.
+
+THREE PRIVACY-FIRST WAYS TO ADD PHOTOS
+• System photo picker: pick photos from your phone or Google Photos (up to 100 per pick), with no broad gallery permission.
+• Share from Google Photos: select as many photos as you want in Google Photos or any gallery and tap Share > Feels Engine—no 100-photo picker cap.
+• Follow a phone folder: grant access to one folder through Android's system folder picker, and new photos in that folder appear automatically.
+
+MOTION LIVE WALLPAPER
+Turn on Motion for smooth cross-fades between photos, subtle launcher parallax, depth zoom from lock to home, and Material You dynamic colors (auto from each photo or locked to a palette you pick). The engine draws only when needed—zero idle battery drain. The static wallpaper path stays available anytime.
+
+DYNAMIC CLOCK & AMBIENT LOOK
+On Motion Home and the Screen saver, customize how your photos frame the day:
+• Three clock styles: Editorial, Clean, and Stacked.
+• Face-aware quiet-zone placement keeps the clock and lock-screen framing off faces and busy areas.
+• Optional on-device subject depth layers the clock behind foreground subjects.
+• Home-only blur keeps the lock screen sharp while softening icons' backdrop, paired with an optional legibility scrim and local time-of-day atmosphere.
+• Optional offline next calendar event (uses READ_CALENDAR only if you turn it on; stays on device) and a local automation hook for weather apps or scripts, with zero network access.
+
+ON-DEVICE DESCRIPTIONS
+Describe what you want ("the kids at the beach", "our dog", "sunsets") and hand over photos to scan locally. ML Kit labels each photo once on device. On supported phones with Gemini Nano (Google AICore), the on-device model checks each candidate against your description; on other phones, Feels Engine falls back to local label matching. Refusals are never counted as matches.
+
+BUILT FOR FOLDABLES & SCREEN SAVER
+• On Galaxy Z Fold devices, inner and cover screens each get their own crop—even while closed—and can show different groups.
+• Choose Feels Engine under Settings > Display > Screen saver to play a group with slow drifts and cross-fades while charging (wireless/dock only by default).
+
+PRIVACY PROMISE & LIMITS WORTH KNOWING
+• Zero network permission: INTERNET is removed from the app manifest.
+• Zero broad photo library permissions, zero ads, zero telemetry, zero accounts.
+• Screen-sized local copies keep your groups showing even after Google Photos frees up device space (can be turned off in Settings).
+• Android caps persisted photo-picker grants at 512 per app; Feels Engine prioritizes photos in your groups and releases scanned look-through grants automatically.
+• Android does not allow apps to read back the previous wallpaper, so changes cannot be undone from inside the app.
+
+Open source under Apache 2.0: https://github.com/trvon/feels-engine

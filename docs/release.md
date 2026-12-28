@@ -50,6 +50,35 @@ fine-grained personal token with Contents and Pull requests write access on
 this repository as the secret `RELEASE_PLEASE_TOKEN`; the workflow uses it
 when present.
 
+## Local release & Play Console deployment (yams-app scheme)
+
+In addition to `release-please` + GitHub Releases, Feels Engine supports a local
+gated release and Google Play upload pipeline mirroring `yams-app`:
+
+- **Quality gate:** `./scripts/gate.sh --fast` (unit tests, jqwik invariants,
+  Play metadata limits, R8 keep rules, Baseline Profile presence, script syntax)
+  or `./scripts/gate.sh --full` (adds `lintDebug`, `assembleDebug`, merged-APK
+  permission verification, and `compileDebugAndroidTestKotlin`).
+- **Release & Play upload:** Copy `scripts/release.env.example` to
+  `~/.config/fengine-release/env` (`chmod 600`) pointing at your Play service
+  account JSON, then run:
+
+```bash
+./scripts/release.sh v0.11.0 --track internal --dry-run
+./scripts/release.sh v0.11.0 --track internal --upload
+```
+
+- **Read back a Play track:**
+
+```bash
+uv run scripts/upload_play.py --read-track --track production \
+  --key "$PLAY_SERVICE_ACCOUNT_JSON"
+```
+
+- **Optional pre-push hook:** `git config core.hooksPath .githooks` runs
+  `scripts/gate.sh --fast` on branch pushes and `scripts/release.sh` on `v*` tag
+  pushes (`FENGINE_AUTO_UPLOAD=1` to auto-upload).
+
 ## Signing
 
 The release build reads its signing from environment variables, or from

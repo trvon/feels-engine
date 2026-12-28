@@ -1,4 +1,31 @@
-#!/bin/sh
-set -eu
-root=$(git rev-parse --show-toplevel)
-exec python3 "$root/scripts/dev-checks.py" pre-push "$@"
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Opt-in pre-push hook (enable with: git config core.hooksPath .githooks)
+# - On branch pushes: runs ./scripts/gate.sh --fast
+# - On vX.Y.Z tag pushes: runs ./scripts/release.sh <tag> --skip-bump (adds --upload if FENGINE_AUTO_UPLOAD=1)
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+ENV_FILE="${FENGINE_RELEASE_ENV:-$HOME/.config/fengine-release/env}"
+if [[ -f "$ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
+
+TAG_PUSHED=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ "$local_ref" =~ ^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    TAG_PUSHED="${BASH_REMATCH[1]}"
+  fi
+done
+
+if [[ -n "$TAG_PUSHED" ]]; then
+  echo "=== pre-push: release tag $TAG_PUSHED detected ==="
+  ARGS=(--skip-bump)
+  [[ "${FENGINE_AUTO_UPLOAD:-0}" == "1" ]] && ARGS+=(--upload)
+  exec "$ROOT_DIR/scripts/release.sh" "$TAG_PUSHED" "${ARGS[@]}"
+fi
+
+exec "$ROOT_DIR/scripts/gate.sh" --fast
