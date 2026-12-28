@@ -156,7 +156,7 @@ fi
 # Optional commit & tag
 if [[ "$DO_TAG" -eq 1 ]]; then
   echo "[+] Committing release metadata and tagging $TAG..."
-  run_cmd git add app/build.gradle.kts .release-please-manifest.json "$CHANGELOG_FILE"
+  run_cmd git add app/build.gradle.kts .release-please-manifest.json CHANGELOG.md "$CHANGELOG_FILE"
   run_cmd git commit -m "chore(release): $TAG (versionCode $VERSION_CODE)"
   run_cmd git tag -a "$TAG" -m "Release $TAG (versionCode $VERSION_CODE)"
 fi
